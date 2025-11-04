@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Scholarship & Grant Finder - Demo</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#22c55e; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, Arial; background: var(--bg); color: var(--text); }
+    header { padding: 24px 16px; text-align:center; background: linear-gradient(180deg,#0b1220,#0f172a); }
+    h1 { margin: 0 0 6px; }
+    .search-card, .results, .chart { margin: 16px auto; max-width: 980px; background: var(--card); padding: 16px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+    .form-grid { display:grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    label { display:flex; flex-direction:column; font-size: 14px; color: var(--muted); }
+    input { margin-top:6px; padding:10px; border-radius:8px; border:1px solid #1f2937; background:#0b1220; color: var(--text); }
+    button { margin-top:12px; padding:12px 16px; background: var(--accent); color:#04110a; border:none; border-radius:10px; font-weight:600; cursor:pointer; }
+    button:hover { filter: brightness(1.02); }
+    #list .item { border:1px solid #1f2937; border-radius:10px; padding:12px; margin:10px 0; background:#0b1220; }
+    .item h3 { margin:0 0 4px; }
+    .item .meta { font-size: 12px; color: var(--muted); margin: 6px 0; }
+    footer { text-align:center; padding: 20px; color: var(--muted); }
+    @media (max-width: 700px) { .form-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Scholarship & Grant Finder</h1>
+    <p>Free, local AI-style matching (Demo Version)</p>
+  </header>
+
+  <section class="search-card">
+    <h2>Find Scholarships</h2>
+    <div class="form-grid">
+      <label>Course / Major
+        <input id="course" placeholder="e.g., Computer Science, Mechanical" />
+      </label>
+      <label>Interests / Keywords
+        <input id="interests" placeholder="e.g., AI, research, hackathon, arts" />
+      </label>
+      <label>Your GPA
+        <input id="gpa" type="number" step="0.1" min="0" max="10" placeholder="e.g., 8.1" />
+      </label>
+      <label>Location
+        <input id="location" placeholder="e.g., India, Any" />
+      </label>
+    </div>
+    <button id="searchBtn">Search & Rank</button>
+  </section>
+
+  <section class="results">
+    <h2>Results</h2>
+    <div id="summary"></div>
+    <div id="list"></div>
+  </section>
+
+  <section class="chart">
+    <h2>Categories Overview</h2>
+    <canvas id="catChart" height="140"></canvas>
+  </section>
+
+  <footer>
+    <small>&copy; Your College • Built with Java + JDBC + MySQL + Chart.js</small>
+  </footer>
+
+  <script>
+    // Sample data (normally from database)
+    const scholarships = [
+      {
+        id: 1,
+        title: 'Engineering Excellence Scholarship',
+        provider: 'TechEdu Foundation',
+        category: 'STEM',
+        eligibility: 'Undergraduate engineering students; leadership activities preferred',
+        gpa_required: 7.50,
+        country: 'India',
+        amount: 50000.00,
+        deadline: '2025-11-30',
+        description: 'Supports high-performing engineering students in India.'
+      },
+      {
+        id: 2,
+        title: 'Arts Talent Grant',
+        provider: 'Cultura Trust',
+        category: 'Arts',
+        eligibility: 'Fine arts / performing arts students with portfolio',
+        gpa_required: 6.00,
+        country: 'India',
+        amount: 30000.00,
+        deadline: '2025-12-15',
+        description: 'Encourages emerging artists to pursue formal training.'
+      },
+      {
+        id: 3,
+        title: 'Global Research Fellowship',
+        provider: 'Open Research Council',
+        category: 'STEM',
+        eligibility: 'Final-year or postgraduate students with research proposals; publications a plus',
+        gpa_required: 8.00,
+        country: 'Any',
+        amount: 120000.00,
+        deadline: '2026-01-10',
+        description: 'Funding for impactful research projects in science and technology.'
+      },
+      {
+        id: 4,
+        title: 'Community Leader Award',
+        provider: 'Youth Impact',
+        category: 'Community',
+        eligibility: 'Significant volunteer/community service; all majors',
+        gpa_required: 6.50,
+        country: 'India',
+        amount: 20000.00,
+        deadline: '2025-10-20',
+        description: 'Rewards students driving social change and community upliftment.'
+      },
+      {
+        id: 5,
+        title: 'Women in Computing Scholarship',
+        provider: 'CodeForward',
+        category: 'STEM',
+        eligibility: 'Female students in CS/IT; hackathon or project experience helpful',
+        gpa_required: 7.00,
+        country: 'India',
+        amount: 60000.00,
+        deadline: '2025-09-25',
+        description: 'Promotes gender diversity in computing fields.'
+      }
+    ];
+
+    let chart;
+
+    // Simple AI-like ranker
+    function tokenize(text) {
+      if (!text) return new Set();
+      return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2));
+    }
+
+    function scoreScholarship(s, course, interests, userGpa, location) {
+      if (s.gpa_required > 0 && userGpa < s.gpa_required) return -1000;
+      if (location && location !== 'Any' && s.country !== 'Any' && s.country.toLowerCase() !== location.toLowerCase()) return -1000;
+
+      const corpus = [s.title, s.category, s.eligibility, s.description].join(' ');
+      const scholarshipTokens = tokenize(corpus);
+      const userTokens = new Set([...tokenize(course), ...tokenize(interests)]);
+
+      let score = [...userTokens].filter(token => scholarshipTokens.has(token)).length * 2;
+
+      if (s.category && ((course && course.toLowerCase().includes(s.category.toLowerCase())) || 
+                        (interests && interests.toLowerCase().includes(s.category.toLowerCase())))) {
+        score += 3;
+      }
+
+      score += Math.min(s.amount / 20000, 5);
+      score += 1;
+
+      return score;
+    }
+
+    document.getElementById('searchBtn').addEventListener('click', () => {
+      const course = document.getElementById('course').value.trim();
+      const interests = document.getElementById('interests').value.trim();
+      const gpa = parseFloat(document.getElementById('gpa').value) || 0;
+      const location = document.getElementById('location').value.trim() || 'Any';
+
+      const scored = scholarships.map(s => ({
+        ...s,
+        score: Math.round(scoreScholarship(s, course, interests, gpa, location) * 100) / 100
+      })).filter(s => s.score > -500).sort((a, b) => b.score - a.score);
+
+      renderResults(scored);
+      renderChart(scored);
+    });
+
+    function renderResults(results) {
+      const list = document.getElementById('list');
+      const summary = document.getElementById('summary');
+
+      summary.innerHTML = `<b>${results.length}</b> scholarships matched & ranked.`;
+      list.innerHTML = '';
+
+      results.forEach(s => {
+        const div = document.createElement('div');
+        div.className = 'item';
+        div.innerHTML = `
+          <h3>${s.title}</h3>
+          <div class="meta">
+            <span><b>Provider:</b> ${s.provider}</span> •
+            <span><b>Category:</b> ${s.category}</span> •
+            <span><b>Location:</b> ${s.country}</span> •
+            <span><b>GPA Req:</b> ${s.gpa_required}</span> •
+            <span><b>Amount:</b> ₹${s.amount.toLocaleString()}</span> •
+            <span><b>Deadline:</b> ${s.deadline}</span> •
+            <span><b>Score:</b> ${s.score}</span>
+          </div>
+          <p>${s.description}</p>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    function renderChart(results) {
+      const categoryCounts = {};
+      results.forEach(s => {
+        categoryCounts[s.category] = (categoryCounts[s.category] || 0) + 1;
+      });
+
+      const ctx = document.getElementById('catChart').getContext('2d');
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: Object.keys(categoryCounts),
+          datasets: [{
+            label: 'Matching Scholarships by Category',
+            data: Object.values(categoryCounts),
+            backgroundColor: '#22c55e'
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

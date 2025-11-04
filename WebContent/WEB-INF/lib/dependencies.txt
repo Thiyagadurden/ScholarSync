@@ -1,0 +1,14 @@
+Required JAR files for this project:
+
+1. MySQL Connector/J
+   - Download from: https://dev.mysql.com/downloads/connector/j/
+   - File: mysql-connector-j-8.2.0.jar (or latest version)
+   - Place in: WebContent/WEB-INF/lib/
+
+2. Gson Library
+   - Download from: https://github.com/google/gson/releases
+   - File: gson-2.10.1.jar (or latest version)
+   - Place in: WebContent/WEB-INF/lib/
+
+Note: These JAR files are required for the application to compile and run properly.
+Add them to your project's build path in Eclipse/NetBeans.
